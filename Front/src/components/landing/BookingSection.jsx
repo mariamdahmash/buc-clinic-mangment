@@ -1,11 +1,102 @@
-import { useEffect, useState } from 'react';
-import { CalendarDays, CheckCircle2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { CalendarDays, CheckCircle2, Clock3, UserRound, Phone } from 'lucide-react';
 import { apiRequest } from '../../api/http';
-export default function BookingSection({clinic,doctors,schedules}){
- const [doctor,setDoctor]=useState(''),[schedule,setSchedule]=useState(''),[slots,setSlots]=useState([]),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[success,setSuccess]=useState(null),[refresh,setRefresh]=useState(0);
- const [form,setForm]=useState({patientName:'',phone:'',startTime:''});
- const base=`/public/clinics/${encodeURIComponent(clinic.slug)}`;
- useEffect(()=>{let cancelled=false;setSlots([]);setForm(f=>({...f,startTime:''}));if(!schedule){setLoading(false);return;}setLoading(true);setError('');apiRequest(`${base}/slots/${schedule}`).then(s=>{if(!cancelled)setSlots(s);}).catch(e=>{if(!cancelled)setError(e.message);}).finally(()=>{if(!cancelled)setLoading(false);});return()=>{cancelled=true;};},[schedule,base,refresh]);
- async function submit(e){e.preventDefault();setBusy(true);setError('');try{const result=await apiRequest(`${base}/bookings`,{method:'POST',body:{...form,scheduleId:schedule}});setSuccess(result);setForm({patientName:'',phone:'',startTime:''});setRefresh(v=>v+1);}catch(e){setError(e.message);if(e.status===409)setRefresh(v=>v+1);}finally{setBusy(false);}}
- return <section id="booking" className="booking-section scroll-mt-24"><div className="booking-copy"><span className="eyebrow">وقتك يهمنا</span><h2>موعدك، بخطوات بسيطة.</h2><p>اختر الطبيب، ثم اليوم والوقت المناسب. يظهر حجزك مباشرة لدى استقبال العيادة.</p><div className="booking-note"><CalendarDays size={25}/><span>مواعيد واضحة، بدون انتظار للرد.<small>جميع الأوقات بتوقيت القاهرة.</small></span></div></div><div className="booking-card">{success?<div className="booking-success" role="status"><CheckCircle2 size={44}/><h3>تم تسجيل حجزك</h3><p>{success.date} · الساعة {success.startTime}</p><small>رقم الحجز: {success.reference}</small><p>احتفظ برقم الحجز وتواصل مع العيادة عند الرغبة في تغييره.</p><button className="primary-button" onClick={()=>setSuccess(null)}>حجز موعد آخر</button></div>:<form className="admin-form" onSubmit={submit}><h3>احجز موعدك</h3><label className="field-label">الطبيب<select required value={doctor} disabled={busy} onChange={e=>{setDoctor(e.target.value);setSchedule('');}}><option value="">اختر الطبيب</option>{doctors.map(d=><option key={d._id} value={d._id}>{d.name} — {d.specialtyId?.name}</option>)}</select></label><label className="field-label">اليوم والفترة<select required value={schedule} disabled={!doctor||busy} onChange={e=>setSchedule(e.target.value)}><option value="">اختر فترة العمل</option>{schedules.filter(s=>s.doctorId===doctor).map(s=><option key={s._id} value={s._id}>{s.date} · {s.startTime}–{s.endTime}</option>)}</select></label>{doctor&&!schedules.some(s=>s.doctorId===doctor)&&<p>لا توجد فترات متاحة لهذا الطبيب حاليًا.</p>}<label className="field-label">وقت الكشف<select required disabled={loading||!schedule||busy} value={form.startTime} onChange={e=>setForm({...form,startTime:e.target.value})}><option value="">{loading?'جارٍ تحميل الأوقات…':'اختر الوقت'}</option>{slots.map(t=><option key={t}>{t}</option>)}</select></label>{schedule&&!loading&&!slots.length&&!error&&<p role="status">لا توجد أوقات متاحة في هذه الفترة. اختر فترة أخرى.</p>}<div className="form-grid"><label className="field-label">الاسم<input autoComplete="name" required maxLength={200} value={form.patientName} onChange={e=>setForm({...form,patientName:e.target.value})}/></label><label className="field-label">رقم التواصل<input type="tel" autoComplete="tel" required pattern="[+0-9 ()\-]{8,20}" maxLength={20} value={form.phone} onChange={e=>setForm({...form,phone:e.target.value})}/></label></div><p className="privacy-note">سيتم حفظ الاسم ورقم التواصل وموعد الحجز لدى العيادة لمتابعة زيارتك.</p>{error&&<div className="form-error" role="alert">{error}</div>}<button className="primary-button" disabled={busy||loading||!form.startTime}>{busy?'جارٍ تسجيل الحجز…':'تأكيد الحجز'}</button></form>}</div></section>;
+import { connectPublicSocket } from '../../api/socket';
+
+export default function BookingSection({ clinic, doctors = [], schedules = [] }) {
+  const [specialty, setSpecialty] = useState('');
+  const [doctor, setDoctor] = useState('');
+  const [schedule, setSchedule] = useState('');
+  const [slots, setSlots] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState(null);
+  const [refresh, setRefresh] = useState(0);
+  const [form, setForm] = useState({ patientName: '', phone: '', startTime: '' });
+  const selectedTimeRef = useRef('');
+  const base = `/public/clinics/${encodeURIComponent(clinic.slug)}`;
+  const specialties = [...new Map(doctors.map((item) => item.specialtyId).filter((item) => item && typeof item === 'object').map((item) => [item._id, item])).values()];
+  const listedDoctors = doctors.filter((item) => !specialty || String(item.specialtyId?._id || item.specialtyId) === specialty);
+
+  useEffect(() => {
+    let cancelled = false;
+    setSlots([]);
+    setForm((current) => ({ ...current, startTime: '' }));
+    if (!schedule) { setLoading(false); return undefined; }
+    setLoading(true);
+    setError('');
+    apiRequest(`${base}/slots/${schedule}`)
+      .then((available) => { if (!cancelled) setSlots(available); })
+      .catch((requestError) => { if (!cancelled) setError(requestError.message); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [schedule, base, refresh]);
+
+  useEffect(() => {
+    selectedTimeRef.current = form.startTime;
+  }, [form.startTime]);
+
+  useEffect(() => {
+    const socket = connectPublicSocket(clinic.slug);
+    socket.on('booking:slot-taken', ({ scheduleId: bookedScheduleId, startTime }) => {
+      if (String(bookedScheduleId) !== String(schedule)) return;
+      setSlots((current) => current.filter((time) => time !== startTime));
+      if (selectedTimeRef.current === startTime) {
+        selectedTimeRef.current = '';
+        setForm((current) => ({ ...current, startTime: '' }));
+        setError('تم حجز هذا الموعد للتو. اختاري وقتًا متاحًا آخر.');
+      }
+    });
+    return () => socket.disconnect();
+  }, [clinic.slug, schedule]);
+
+  const doctorSchedules = schedules.filter((item) => String(item.doctorId?._id || item.doctorId) === doctor && item.isActive !== false);
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const result = await apiRequest(`${base}/bookings`, { method: 'POST', body: { ...form, scheduleId: schedule } });
+      setSuccess(result);
+      setForm({ patientName: '', phone: '', startTime: '' });
+      setRefresh((value) => value + 1);
+    } catch (requestError) {
+      setError(requestError.message);
+      if (requestError.status === 409) setRefresh((value) => value + 1);
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <section id="booking" className="landing-booking-card" aria-labelledby="booking-title" dir="rtl">
+      {success ? (
+        <div className="landing-booking-success" role="status"><span><CheckCircle2 size={28} /></span><h3 id="booking-title">تم تسجيل حجزك</h3><p>{success.date} · الساعة {success.startTime}</p><small>رقم الحجز: {success.reference}</small><p>احتفظ برقم الحجز وتواصل مع العيادة عند الرغبة في تغييره.</p><button type="button" onClick={() => setSuccess(null)}>حجز موعد آخر</button></div>
+      ) : (
+        <form onSubmit={submit}>
+          <div className="landing-booking-heading"><span><CalendarDays size={22} /></span><div><h2 id="booking-title">حجز موعد</h2><p>احجز موعدك بسهولة في خطوات بسيطة</p></div></div>
+          <label>اختر التخصص
+            <select value={specialty} disabled={busy} onChange={(event) => { setSpecialty(event.target.value); setDoctor(''); setSchedule(''); }}><option value="">كل التخصصات</option>{specialties.map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}</select>
+          </label>
+          <label>اختر الطبيب
+            <select required value={doctor} disabled={busy} onChange={(event) => { setDoctor(event.target.value); setSchedule(''); }}><option value="">اختر الطبيب</option>{listedDoctors.map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}</select>
+          </label>
+          <label>اختر موعدًا متاحًا
+            <select required value={schedule} disabled={!doctor || busy} onChange={(event) => setSchedule(event.target.value)}><option value="">اختر اليوم</option>{doctorSchedules.map((item) => <option key={item._id} value={item._id}>{formatDate(item.date)} · {item.startTime}–{item.endTime}</option>)}</select>
+          </label>
+          <div className="landing-available-title"><Clock3 size={16} /> المواعيد المتاحة</div>
+          {loading ? <p className="landing-slot-note">جارٍ تحميل الأوقات...</p> : <div className="landing-time-slots">{slots.map((time) => <button type="button" key={time} className={form.startTime === time ? 'selected' : ''} onClick={() => setForm((current) => ({ ...current, startTime: time }))}>{time}</button>)}{schedule && !slots.length && !error && <p className="landing-slot-note">لا توجد أوقات متاحة في هذه الفترة.</p>}</div>}
+          <input type="hidden" value={form.startTime} />
+          <div className="landing-booking-fields"><label><UserRound size={15} /> الاسم<input autoComplete="name" required maxLength={200} placeholder="اكتب اسمك" value={form.patientName} onChange={(event) => setForm((current) => ({ ...current, patientName: event.target.value }))} /></label><label><Phone size={15} /> رقم التواصل<input type="tel" autoComplete="tel" required pattern="[+0-9 ()\\-]{8,20}" maxLength={20} placeholder="01xxxxxxxxx" value={form.phone} onChange={(event) => setForm((current) => ({ ...current, phone: event.target.value }))} /></label></div>
+          {error && <div className="form-error" role="alert">{error}</div>}
+          <button className="landing-booking-submit" disabled={busy || loading || !form.startTime}>{busy ? 'جارٍ تأكيد الحجز...' : 'تأكيد الحجز'} <CalendarDays size={18} /></button>
+        </form>
+      )}
+    </section>
+  );
+}
+
+function formatDate(value) {
+  if (!value) return 'اختر التاريخ';
+  const [year, month, day] = value.split('-').map(Number);
+  return new Intl.DateTimeFormat('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(year, month - 1, day, 12)));
 }

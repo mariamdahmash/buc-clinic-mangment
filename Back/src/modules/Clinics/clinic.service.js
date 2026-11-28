@@ -46,6 +46,26 @@ const getAllClinics = () => Clinic.find().sort({ createdAt: -1 });
 
 const getMyClinic = (clinicId) => Clinic.findById(clinicId);
 
+async function setMyLogo(clinicId, logo) {
+  const clinic = await Clinic.findByIdAndUpdate(
+    clinicId,
+    { $set: { logo }, $inc: { mutationVersion: 1 } },
+    { returnDocument: 'after', runValidators: true },
+  );
+  if (!clinic) fail('العيادة غير موجودة', 404);
+  return clinic;
+}
+
+async function setMyLocation(clinicId, googleMapsUrl) {
+  const clinic = await Clinic.findByIdAndUpdate(
+    clinicId,
+    { $set: { 'location.googleMapsUrl': googleMapsUrl }, $inc: { mutationVersion: 1 } },
+    { returnDocument: 'after', runValidators: true },
+  );
+  if (!clinic) fail('العيادة غير موجودة', 404);
+  return clinic;
+}
+
 async function getActiveBySlug(slug) {
   const clinic = await Clinic.findOne({ slug, isActive: true });
   if (!clinic) fail("العيادة غير موجودة أو متوقفة", 404);
@@ -66,6 +86,8 @@ module.exports = {
   createClinicWithAdmin,
   getAllClinics,
   getMyClinic,
+  setMyLogo,
+  setMyLocation,
   getActiveBySlug,
   setStatus,
 };

@@ -1,11 +1,11 @@
 import { useState } from "react";
 import {
-  Activity,
-  ArrowLeft,
   Eye,
   EyeOff,
+  Globe2,
+  IdCard,
+  LogIn,
   LockKeyhole,
-  ShieldCheck,
 } from "lucide-react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -52,81 +52,72 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="login-page" dir="rtl">
-      <section className="login-visual">
-        <div className="login-visual-brand">
-          <Activity size={25} />
-          <span>
-            BUC <b>Clinic</b>
+    <main className="login-page login-page--reference" dir="rtl">
+      <div className="login-page__veil" aria-hidden="true" />
+      <section className="login-card login-card--reference" aria-labelledby="login-title">
+        <div className="login-brand-lockup" aria-label="BUC Clinic Management">
+          <span className="login-brand-globe"><Globe2 size={47} strokeWidth={1.8} /></span>
+          <span className="login-brand-wordmark">
+            <strong>BUC</strong>
+            <small>Clinic Management</small>
           </span>
         </div>
-        <div className="login-visual-copy">
-          <span className="eyebrow">SMART CLINIC MANAGEMENT</span>
-          <h1>
-            إدارة صحية
-            <br />
-            <em>أبسط وأذكى.</em>
-          </h1>
-          <p>
-            مساحة عمل موحدة تساعدك على إدارة العيادات والتخصصات والأطباء بكفاءة.
-          </p>
-        </div>
-        <div className="login-visual-footer">
-          <ShieldCheck size={17} /> منصة إدارة آمنة للعيادات
-        </div>
-      </section>
-      <section className="login-panel">
-        <div className="login-card">
-          <div className="login-icon">
-            <LockKeyhole size={24} />
-          </div>
-          <span className="eyebrow">WELCOME BACK</span>
-          <h2>تسجيل الدخول</h2>
-          <p className="login-intro">
-            أدخلي بيانات حساب الإدارة للمتابعة إلى لوحة التحكم.
-          </p>
-          <form onSubmit={handleSubmit} className="admin-form">
-            <label>الرقم القومي</label>
-            <input
-              value={nationalId}
-              onChange={(e) => setNationalId(e.target.value)}
-              inputMode="numeric"
-              autoComplete="username"
-              placeholder="أدخلي الرقم القومي"
-              required
-            />
-            <label>كلمة المرور</label>
-            <div className="password-field">
+
+        <header className="login-heading--reference">
+          <h1 id="login-title">تسجيل الدخول إلى نظام إدارة العيادات</h1>
+          <p>للمشرفين ومديري العيادات</p>
+        </header>
+
+        <form onSubmit={handleSubmit} className="login-form--reference">
+          <div className="login-field--reference">
+            <label htmlFor="login-national-id">الرقم القومي</label>
+            <div className="login-input-wrap--reference">
+              <IdCard size={21} aria-hidden="true" />
               <input
+                id="login-national-id"
+                value={nationalId}
+                onChange={(e) => setNationalId(e.target.value)}
+                inputMode="numeric"
+                autoComplete="username"
+                maxLength={14}
+                dir="ltr"
+                placeholder="أدخل الرقم القومي"
+                required
+              />
+            </div>
+          </div>
+
+          <div className="login-field--reference">
+            <label htmlFor="login-password">كلمة المرور</label>
+            <div className="login-input-wrap--reference login-password-wrap--reference">
+              <LockKeyhole size={21} aria-hidden="true" />
+              <input
+                id="login-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 type={showPassword ? "text" : "password"}
                 autoComplete="current-password"
-                placeholder="أدخلي كلمة المرور"
+                placeholder="أدخل كلمة المرور"
                 required
               />
               <button
+                className="login-password-toggle--reference"
                 type="button"
                 onClick={() => setShowPassword((v) => !v)}
-                aria-label="إظهار كلمة المرور"
+                aria-label={showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
               >
-                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
               </button>
             </div>
-            {error && <div className="form-error">{error}</div>}
-            <button className="primary-button login-submit" disabled={loading}>
-              {loading ? "جارٍ تسجيل الدخول..." : "دخول إلى لوحة التحكم"}
-              <ArrowLeft size={18} />
-            </button>
-          </form>
-          <div className="login-note">
-            هذه البوابة مخصصة لمسؤولي النظام ومديري العيادات.
           </div>
-        </div>
-        <div className="login-copyright">
-          © {new Date().getFullYear()} BUC Clinic. All rights reserved.
-        </div>
+
+          {error && <div className="form-error" role="alert">{error}</div>}
+          <button className="login-submit--reference" type="submit" disabled={loading}>
+            {loading ? "جارٍ تسجيل الدخول..." : "تسجيل الدخول"}
+            <LogIn size={22} aria-hidden="true" />
+          </button>
+        </form>
       </section>
-    </div>
+    </main>
   );
 }

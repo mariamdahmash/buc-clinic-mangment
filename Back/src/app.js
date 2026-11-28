@@ -9,7 +9,7 @@ app.use(cors({ origin: (origin, done) => {
   const allowed = (process.env.ALLOWED_ORIGINS || 'http://localhost:5173').split(',').map(s => s.trim());
   done(null, !origin || allowed.includes(origin));
 } }));
-app.use(express.json({ limit: '32kb' }));
+app.use(express.json({ limit: '32kb', type: req => req.path !== '/api/v1/clinic/me/logo' && !(req.method === 'POST' && req.path === '/api/v1/clinics') && !(req.method === 'POST' && req.path === '/api/v1/doctors') && !(req.method === 'PUT' && /^\/api\/v1\/doctors\/[^/]+$/.test(req.path)) }));
 app.use(rateLimit({ windowMs: 60000, limit: 200, standardHeaders: 'draft-8', legacyHeaders: false }));
 app.use('/api/v1/auth', require('./modules/Auth/auth.routes'));
 app.use('/api/v1/public', require('./modules/Public/public.routes'));

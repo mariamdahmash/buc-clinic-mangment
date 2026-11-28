@@ -1,8 +1,11 @@
-const router = require('express').Router();
+const express = require('express');
+const router = express.Router();
 const controller = require('./clinic.controller');
 const { protect, authorize } = require('../../../middlewares/auth.middleware');
 router.get('/clinics', protect, authorize('superadmin'), controller.getAllClinics);
-router.post('/clinics', protect, authorize('superadmin'), controller.createClinic);
+router.post('/clinics', protect, authorize('superadmin'), express.json({ limit: '512kb' }), controller.createClinic);
 router.patch('/clinics/:id/status', protect, authorize('superadmin'), controller.setStatus);
 router.get('/clinic/me', protect, authorize('clinicadmin'), controller.getMyClinic);
+router.patch('/clinic/me/logo', protect, authorize('clinicadmin'), express.json({ limit: '512kb' }), controller.setMyLogo);
+router.patch('/clinic/me/location', protect, authorize('clinicadmin'), controller.setMyLocation);
 module.exports = router;

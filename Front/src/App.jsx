@@ -10,6 +10,7 @@ import DoctorsPage from './pages/admin/DoctorsPage';
 import ServicesPage from './pages/admin/ServicesPage';
 import SchedulesPage from './pages/admin/SchedulesPage';
 import BookingsPage from './pages/admin/BookingsPage';
+import ClinicSettingsPage from './pages/admin/ClinicSettingsPage';
 import { AuthProvider, useAuth } from './context/AuthContext';
 
 function RoleGuard({ role }) {
@@ -51,11 +52,12 @@ function AppRoutes() {
           <Route path="services" element={<ServicesPage />} />
           <Route path="schedules" element={<SchedulesPage />} />
           <Route path="bookings" element={<BookingsPage />} />
+          <Route path="settings" element={<ClinicSettingsPage />} />
         </Route>
       </Route>
 
       {/* المسارات العامة للعيادات */}
-      <Route path="/" element={<Navigate to="/shorok-clinic" replace />} />
+      <Route path="/" element={<Navigate to="/login" replace />} />
       <Route path="/:slug" element={<ClinicLandingPage />} />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>

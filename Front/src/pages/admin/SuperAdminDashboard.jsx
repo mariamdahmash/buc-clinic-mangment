@@ -1,11 +1,24 @@
 import { useEffect, useState } from "react";
 import {
   Building2,
-  Plus,
-  RefreshCw,
-  Search,
+  CalendarDays,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  CircleCheck,
+  CircleX,
+  ExternalLink,
+  ImagePlus,
   MapPin,
   Phone,
+  Plus,
+  Power,
+  RefreshCw,
+  Search,
+  SlidersHorizontal,
+  Upload,
   X,
 } from "lucide-react";
 import AdminShell from "../../components/admin/AdminShell";
@@ -25,6 +38,7 @@ const emptyForm = {
   adminPassword: "",
   adminPhone: "",
 };
+const PAGE_SIZE = 8;
 
 export default function SuperAdminDashboard() {
   const { token } = useAuth();
@@ -34,8 +48,12 @@ export default function SuperAdminDashboard() {
   const [modal, setModal] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
+  const [logoError, setLogoError] = useState("");
   const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [page, setPage] = useState(1);
   const [form, setForm] = useState(emptyForm);
+
   const load = async () => {
     setLoading(true);
     setError("");
@@ -48,14 +66,65 @@ export default function SuperAdminDashboard() {
       setLoading(false);
     }
   };
+
   useEffect(() => {
     load();
   }, []);
+
   const update = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
-  const submit = async (e) => {
-    e.preventDefault();
+  const selectClinicLogo = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setLogoError("");
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+      setLogoError("اختاري شعارًا بصيغة PNG أو JPG أو WebP.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setLogoError("حجم الصورة الأصلية يجب أن يكون أقل من 5 ميجابايت.");
+      return;
+    }
+    try {
+      const bitmap = await createImageBitmap(file);
+      const scale = Math.min(1, 512 / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("تعذر تجهيز الصورة");
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close();
+      let dataUrl = canvas.toDataURL("image/webp", 0.82);
+      if (dataUrl.length > 450000) dataUrl = canvas.toDataURL("image/webp", 0.65);
+      if (dataUrl.length > 450000) throw new Error("الصورة بعد الضغط ما زالت كبيرة. اختاري ملفًا أصغر.");
+      update("logo", dataUrl);
+    } catch (uploadError) {
+      setLogoError(uploadError.message || "تعذر قراءة ملف الصورة.");
+    }
+  };
+  const total = clinics.length;
+  const active = clinics.filter((clinic) => clinic.isActive !== false).length;
+  const inactive = total - active;
+  const activeRatio = total ? Math.round((active / total) * 100) : 0;
+  const filtered = clinics.filter((clinic) => {
+    const matchesQuery = `${clinic.name} ${clinic.slug} ${clinic.address}`
+      .toLowerCase()
+      .includes(query.trim().toLowerCase());
+    const matchesStatus =
+      statusFilter === "all" ||
+      (statusFilter === "active" && clinic.isActive !== false) ||
+      (statusFilter === "inactive" && clinic.isActive === false);
+    return matchesQuery && matchesStatus;
+  });
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const visibleClinics = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  const submit = async (event) => {
+    event.preventDefault();
     setSaving(true);
     setError("");
+      setLogoError("");
     setNotice("");
     try {
       await createClinic(token, {
@@ -64,7 +133,7 @@ export default function SuperAdminDashboard() {
         address: form.address.trim(),
         phoneNumbers: form.phoneNumbers
           .split(",")
-          .map((x) => x.trim())
+          .map((phone) => phone.trim())
           .filter(Boolean),
         logo: form.logo.trim(),
         adminData: {
@@ -78,6 +147,8 @@ export default function SuperAdminDashboard() {
       setModal(false);
       setForm(emptyForm);
       setNotice("تم إنشاء العيادة وحساب مديرها بنجاح.");
+      setStatusFilter("all");
+      setPage(1);
       await load();
     } catch (err) {
       setError(err.message);
@@ -85,244 +156,330 @@ export default function SuperAdminDashboard() {
       setSaving(false);
     }
   };
-  const filtered = clinics.filter((c) =>
-    `${c.name} ${c.slug} ${c.address}`
-      .toLowerCase()
-      .includes(query.toLowerCase()),
-  );
+
+  const toggleClinicStatus = async (clinic) => {
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      await apiRequest(`/clinics/${clinic._id}/status`, {
+        method: "PATCH",
+        token,
+        body: { isActive: clinic.isActive === false },
+      });
+      await load();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <AdminShell
-      title="إدارة العيادات"
-      subtitle="تابعي العيادات المسجلة وأنشئي عيادات جديدة من مكان واحد."
+      variant="super-admin"
+      title="لوحة تحكم المدير العام"
+      subtitle="إدارة العيادات وحسابات مديريها من مكان واحد."
     >
-      <div className="stats-grid">
-        <div className="stat-card">
-          <div className="stat-icon purple">
-            <Building2 size={21} />
+      <div className="super-admin-page">
+        <section className="super-admin-hero" aria-label="مرحبًا بك في نظام إدارة العيادات">
+          <div className="super-admin-hero__copy">
+            <span>BUC CLINIC MANAGEMENT</span>
+            <h2>مرحبًا بك في نظام إدارة العيادات</h2>
+            <p>إدارة شاملة للعيادات وحسابات مديريها من مكان واحد.</p>
           </div>
-          <span>إجمالي العيادات</span>
-          <strong>{clinics.length}</strong>
-          <small>عيادة مسجلة على المنصة</small>
-        </div>
-        <div className="stat-card">
-          <div className="stat-icon green">
-            <span className="status-dot" />
-          </div>
-          <span>العيادات النشطة</span>
-          <strong>{clinics.filter((c) => c.isActive !== false).length}</strong>
-          <small>وفق حالة العيادة المسجلة</small>
-        </div>
-        <div className="stat-card">
-          <div className="stat-icon blue">
-            <Plus size={21} />
-          </div>
-          <span>إضافة عيادة</span>
-          <strong className="stat-action">ابدئي الآن</strong>
-          <small>مع إنشاء حساب المدير</small>
-        </div>
-      </div>
-      <div className="section-toolbar">
-        <div>
-          <h2>العيادات المسجلة</h2>
-          <p>عرض وإدارة بيانات العيادات على المنصة</p>
-        </div>
-        <button
-          className="primary-button"
-          onClick={() => {
-            setError("");
-            setModal(true);
-          }}
-        >
-          <Plus size={18} /> إضافة عيادة جديدة
-        </button>
-      </div>
-      {notice && <div className="form-success">{notice}</div>}
-      {error && !modal && <div className="form-error">{error}</div>}
-      <div className="table-card">
-        <div className="table-toolbar">
-          <div className="search-field">
-            <Search size={17} />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="ابحثي باسم العيادة أو الرابط..."
-            />
-          </div>
-          <button className="secondary-button" onClick={load}>
-            <RefreshCw size={16} /> تحديث
-          </button>
-        </div>
-        {loading ? (
-          <div className="empty-state">جارٍ تحميل العيادات...</div>
-        ) : filtered.length === 0 ? (
-          <div className="empty-state">
-            {clinics.length
-              ? "لا توجد نتائج مطابقة للبحث."
-              : "لا توجد عيادات مسجلة حتى الآن. ابدئي بإضافة أول عيادة."}
-          </div>
-        ) : (
-          <div className="clinic-list">
-            {filtered.map((c) => (
-              <article className="clinic-row" key={c._id}>
-                <div className="clinic-symbol">
-                  {c.logo ? (
-                    <img src={c.logo} alt="" />
-                  ) : (
-                    <Building2 size={22} />
+        </section>
+
+        <section className="super-admin-stats" aria-label="ملخص العيادات">
+          <StatCard
+            icon={<Building2 size={23} />}
+            tone="blue"
+            label="إجمالي العيادات"
+            value={total}
+            detail="عدد العيادات المسجلة"
+          />
+          <StatCard
+            icon={<CircleCheck size={23} />}
+            tone="green"
+            label="عيادات نشطة"
+            value={active}
+            detail="متاحة على المنصة"
+          />
+          <StatCard
+            icon={<CircleX size={23} />}
+            tone="orange"
+            label="عيادات غير نشطة"
+            value={inactive}
+            detail="موقوفة مؤقتًا"
+          />
+        </section>
+
+        {notice && <div className="form-success" role="status">{notice}</div>}
+        {error && !modal && <div className="form-error" role="alert">{error}</div>}
+
+        <div className="super-admin-content-grid">
+          <section className="super-clinics-panel">
+            <div className="super-panel-heading">
+              <div>
+                <span className="super-panel-kicker">إدارة المنصة</span>
+                <h2><Building2 size={22} /> إدارة العيادات</h2>
+                <p>عرض العيادات المسجلة وإدارة حالتها.</p>
+              </div>
+              <button
+                className="primary-button super-add-button"
+                onClick={() => {
+                  setError("");
+                  setLogoError("");
+                  setNotice("");
+                  setModal(true);
+                }}
+              >
+                <Plus size={18} /> إضافة عيادة ومدير
+              </button>
+            </div>
+
+            <div className="super-clinics-toolbar">
+              <label className="super-search-field">
+                <Search size={18} aria-hidden="true" />
+                <input
+                  value={query}
+                  onChange={(event) => {
+                    setQuery(event.target.value);
+                    setPage(1);
+                  }}
+                  placeholder="ابحث باسم العيادة أو الرابط..."
+                  aria-label="البحث عن عيادة"
+                />
+              </label>
+              <label className="super-filter-field">
+                <SlidersHorizontal size={17} aria-hidden="true" />
+                <select
+                  value={statusFilter}
+                  onChange={(event) => {
+                    setStatusFilter(event.target.value);
+                    setPage(1);
+                  }}
+                  aria-label="تصفية حسب الحالة"
+                >
+                  <option value="all">كل الحالات</option>
+                  <option value="active">نشطة</option>
+                  <option value="inactive">غير نشطة</option>
+                </select>
+              </label>
+              <button
+                className="secondary-button super-refresh-button"
+                onClick={load}
+                disabled={loading}
+              >
+                <RefreshCw size={16} className={loading ? "spin" : ""} /> تحديث
+              </button>
+            </div>
+
+            {loading ? (
+              <div className="super-empty-state" role="status">جارٍ تحميل العيادات...</div>
+            ) : filtered.length === 0 ? (
+              <div className="super-empty-state">
+                <span className="super-empty-icon"><Building2 size={27} /></span>
+                <h3>{clinics.length ? "لا توجد نتائج مطابقة" : "لا توجد عيادات مسجلة بعد"}</h3>
+                <p>
+                  {clinics.length
+                    ? "جرّب تغيير كلمات البحث أو حالة العيادة."
+                    : "أضف أول عيادة وحساب مديرها للبدء."}
+                </p>
+                {!clinics.length && (
+                  <button className="primary-button" onClick={() => setModal(true)}>
+                    <Plus size={17} /> إضافة أول عيادة
+                  </button>
+                )}
+              </div>
+            ) : (
+              <>
+                <div className="super-clinic-table-wrap">
+                  <table className="super-clinic-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">#</th>
+                        <th scope="col">اسم العيادة</th>
+                        <th scope="col">العنوان</th>
+                        <th scope="col">رقم التواصل</th>
+                        <th scope="col">تاريخ الإنشاء</th>
+                        <th scope="col">الحالة</th>
+                        <th scope="col">الإجراءات</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {visibleClinics.map((clinic, index) => (
+                        <tr key={clinic._id}>
+                          <td className="super-row-index">{(page - 1) * PAGE_SIZE + index + 1}</td>
+                          <td>
+                            <div className="super-clinic-name-cell">
+                              <span className="super-clinic-avatar">
+                                {clinic.logo ? (
+                                  <img src={clinic.logo} alt="" />
+                                ) : (
+                                  <Building2 size={20} />
+                                )}
+                              </span>
+                              <span>
+                                <strong>{clinic.name}</strong>
+                                <small dir="ltr">/{clinic.slug}</small>
+                              </span>
+                            </div>
+                          </td>
+                          <td className="super-clinic-address">
+                            <MapPin size={15} /> {clinic.address || "لا يوجد عنوان"}
+                          </td>
+                          <td className="super-clinic-phone">
+                            <Phone size={15} />
+                            {Array.isArray(clinic.phoneNumbers) && clinic.phoneNumbers.length
+                              ? clinic.phoneNumbers.join("، ")
+                              : "—"}
+                          </td>
+                          <td>{formatDate(clinic.createdAt)}</td>
+                          <td>
+                            <span className={`super-status-pill ${clinic.isActive === false ? "is-inactive" : "is-active"}`}>
+                              <span /> {clinic.isActive === false ? "غير نشطة" : "نشطة"}
+                            </span>
+                          </td>
+                          <td>
+                            <div className="super-row-actions">
+                              <a
+                                className="super-icon-action"
+                                href={`/${clinic.slug}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                aria-label={`عرض موقع ${clinic.name}`}
+                                title="عرض الموقع"
+                              >
+                                <ExternalLink size={17} />
+                              </a>
+                              <button
+                                className={`super-icon-action ${clinic.isActive === false ? "activate" : "deactivate"}`}
+                                type="button"
+                                disabled={saving}
+                                onClick={() => toggleClinicStatus(clinic)}
+                                aria-label={clinic.isActive === false ? `تفعيل ${clinic.name}` : `تعطيل ${clinic.name}`}
+                                title={clinic.isActive === false ? "تفعيل العيادة" : "تعطيل العيادة"}
+                              >
+                                <Power size={17} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="super-table-footer">
+                  <span>عرض {visibleClinics.length} من {filtered.length} عيادة</span>
+                  {pageCount > 1 && (
+                    <nav className="super-pagination" aria-label="صفحات العيادات">
+                      <button type="button" onClick={() => setPage(1)} disabled={page === 1} aria-label="أول صفحة"><ChevronsRight size={17} /></button>
+                      <button type="button" onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={page === 1} aria-label="الصفحة السابقة"><ChevronRight size={17} /></button>
+                      <span>{page} / {pageCount}</span>
+                      <button type="button" onClick={() => setPage((current) => Math.min(pageCount, current + 1))} disabled={page === pageCount} aria-label="الصفحة التالية"><ChevronLeft size={17} /></button>
+                      <button type="button" onClick={() => setPage(pageCount)} disabled={page === pageCount} aria-label="آخر صفحة"><ChevronsLeft size={17} /></button>
+                    </nav>
                   )}
                 </div>
-                <div className="clinic-info">
-                  <b>{c.name}</b>
-                  <small>/{c.slug}</small>
-                </div>
-                <div className="clinic-detail">
-                  <MapPin size={15} />
-                  {c.address || "لا يوجد عنوان"}
-                </div>
-                <div className="clinic-detail">
-                  <Phone size={15} />
-                  {Array.isArray(c.phoneNumbers)
-                    ? c.phoneNumbers.join("، ")
-                    : "—"}
-                </div>
-                <span
-                  className={`state-pill ${c.isActive === false ? "paused" : ""}`}
+              </>
+            )}
+          </section>
+
+          <aside className="super-admin-rail">
+            <section className="super-status-card">
+              <div className="super-rail-heading">
+                <span className="super-rail-icon"><SlidersHorizontal size={18} /></span>
+                <div><h3>توزيع حالة العيادات</h3><p>حسب الحالة الحالية</p></div>
+              </div>
+              <div className="super-status-summary">
+                <div
+                  className="super-status-ring"
+                  style={{ background: `conic-gradient(#2caf7c ${activeRatio}%, #f3a449 ${activeRatio}% 100%)` }}
+                  role="img"
+                  aria-label={`${active} عيادة نشطة و${inactive} عيادة غير نشطة`}
                 >
-                  {c.isActive === false ? "غير نشطة" : "نشطة"}
-                </span>
-                <a
-                  className="text-button"
-                  href={"/" + c.slug}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  عرض الموقع
-                </a>
-                <button
-                  className="text-button"
-                  disabled={saving}
-                  onClick={async () => {
-                    setSaving(true);
-                    setError("");
-                    try {
-                      await apiRequest(`/clinics/${c._id}/status`, {
-                        method: "PATCH",
-                        token,
-                        body: { isActive: !c.isActive },
-                      });
-                      await load();
-                    } catch (e) {
-                      setError(e.message);
-                    } finally {
-                      setSaving(false);
-                    }
-                  }}
-                >
-                  {c.isActive ? "تعطيل" : "تفعيل"}
-                </button>
-              </article>
-            ))}
-          </div>
-        )}
+                  <div><strong>{total}</strong><span>عيادة</span></div>
+                </div>
+                <div className="super-status-legend">
+                  <span><i className="legend-dot active" /> نشطة <b>{active}</b></span>
+                  <span><i className="legend-dot inactive" /> غير نشطة <b>{inactive}</b></span>
+                </div>
+              </div>
+            </section>
+
+            <section className="super-quick-actions">
+              <div className="super-rail-heading">
+                <span className="super-rail-icon lightning">✦</span>
+                <div><h3>إجراءات سريعة</h3><p>إدارة أسرع للمنصة</p></div>
+              </div>
+              <button
+                className="super-quick-action primary"
+                onClick={() => {
+                  setError("");
+                  setNotice("");
+                  setModal(true);
+                }}
+              >
+                <Plus size={18} /> إضافة عيادة جديدة
+              </button>
+              <button className="super-quick-action" onClick={load} disabled={loading}>
+                <RefreshCw size={17} /> تحديث بيانات العيادات
+              </button>
+              <div className="super-quick-note"><Check size={16} /> بيانات الحالة محدثة من النظام</div>
+            </section>
+          </aside>
+        </div>
       </div>
+
       {modal && (
         <div
           className="modal-backdrop"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setModal(false);
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !saving) setModal(false);
           }}
         >
-          <div className="admin-modal" dir="rtl">
+          <div className="admin-modal" dir="rtl" role="dialog" aria-modal="true" aria-labelledby="new-clinic-title">
             <div className="modal-heading">
               <div>
                 <span className="eyebrow">NEW CLINIC</span>
-                <h2>إضافة عيادة جديدة</h2>
-                <p>
-                  سيتم إنشاء حساب مدير مرتبط بالعيادة تلقائيًا. كلمة المرور 12
-                  حرفًا على الأقل.
-                </p>
+                <h2 id="new-clinic-title">إضافة عيادة جديدة</h2>
+                <p>سيتم إنشاء حساب مدير مرتبط بالعيادة تلقائيًا. كلمة المرور 12 حرفًا على الأقل.</p>
               </div>
-              <button className="icon-button" onClick={() => setModal(false)}>
+              <button className="icon-button" type="button" onClick={() => setModal(false)} disabled={saving} aria-label="إغلاق">
                 <X />
               </button>
             </div>
             <form className="admin-form modal-form" onSubmit={submit}>
               <h3>بيانات العيادة</h3>
               <div className="form-grid">
-                <Field
-                  label="اسم العيادة"
-                  value={form.name}
-                  onChange={(v) => update("name", v)}
-                  required
-                />
-                <Field
-                  label="الرابط المختصر (Slug)"
-                  value={form.slug}
-                  onChange={(v) => update("slug", v)}
-                  placeholder="مثال: shorouk-clinic"
-                  required
-                />
-                <Field
-                  label="العنوان"
-                  value={form.address}
-                  onChange={(v) => update("address", v)}
-                  required
-                />
-                <Field
-                  label="أرقام الهاتف"
-                  value={form.phoneNumbers}
-                  onChange={(v) => update("phoneNumbers", v)}
-                  placeholder="افصلي بين الأرقام بفاصلة"
-                />
-                <Field
-                  label="رابط الشعار (اختياري)"
-                  value={form.logo}
-                  onChange={(v) => update("logo", v)}
-                />
+                <Field label="اسم العيادة" value={form.name} onChange={(value) => update("name", value)} required />
+                <Field label="الرابط المختصر (Slug)" value={form.slug} onChange={(value) => update("slug", value)} placeholder="مثال: shorouk-clinic" required />
+                <Field label="العنوان" value={form.address} onChange={(value) => update("address", value)} required />
+                <Field label="أرقام الهاتف" value={form.phoneNumbers} onChange={(value) => update("phoneNumbers", value)} placeholder="افصل بين الأرقام بفاصلة" />
+                <div className="super-logo-field">
+                  <span>شعار العيادة <small>(اختياري)</small></span>
+                  <div className="super-logo-control">
+                    <div className="super-logo-preview">{form.logo ? <img src={form.logo} alt="معاينة شعار العيادة" /> : <ImagePlus size={25} />}</div>
+                    <label className="secondary-button super-logo-upload"><Upload size={15} /> اختيار شعار<input type="file" accept="image/png,image/jpeg,image/webp" onChange={selectClinicLogo} /></label>
+                    {form.logo && <button type="button" className="text-button danger" onClick={() => update("logo", "")}>إزالة</button>}
+                  </div>
+                  {logoError && <small className="super-logo-error" role="alert">{logoError}</small>}
+                  <small className="super-logo-hint">PNG أو JPG أو WebP، حتى 5 ميجابايت. سيتم ضغطه تلقائيًا.</small>
+                </div>
               </div>
               <h3>حساب مدير العيادة</h3>
               <div className="form-grid">
-                <Field
-                  label="اسم المدير"
-                  value={form.adminName}
-                  onChange={(v) => update("adminName", v)}
-                  required
-                />
-                <Field
-                  label="البريد الإلكتروني"
-                  type="email"
-                  value={form.adminEmail}
-                  onChange={(v) => update("adminEmail", v)}
-                  required
-                />
-                <Field
-                  label="الرقم القومي"
-                  value={form.adminNationalId}
-                  onChange={(v) => update("adminNationalId", v)}
-                  required
-                />
-                <Field
-                  label="كلمة المرور"
-                  type="password"
-                  value={form.adminPassword}
-                  onChange={(v) => update("adminPassword", v)}
-                  required
-                />
-                <Field
-                  label="رقم الهاتف"
-                  value={form.adminPhone}
-                  onChange={(v) => update("adminPhone", v)}
-                />
+                <Field label="اسم المدير" value={form.adminName} onChange={(value) => update("adminName", value)} required />
+                <Field label="البريد الإلكتروني" type="email" value={form.adminEmail} onChange={(value) => update("adminEmail", value)} required />
+                <Field label="الرقم القومي" value={form.adminNationalId} onChange={(value) => update("adminNationalId", value)} required />
+                <Field label="كلمة المرور" type="password" value={form.adminPassword} onChange={(value) => update("adminPassword", value)} required />
+                <Field label="رقم الهاتف" value={form.adminPhone} onChange={(value) => update("adminPhone", value)} />
               </div>
-              {error && <div className="form-error">{error}</div>}
+              {error && <div className="form-error" role="alert">{error}</div>}
               <div className="modal-actions">
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={() => setModal(false)}
-                >
-                  إلغاء
-                </button>
+                <button type="button" className="secondary-button" onClick={() => setModal(false)} disabled={saving}>إلغاء</button>
                 <button className="primary-button" disabled={saving}>
                   {saving ? "جارٍ الإنشاء..." : "إنشاء العيادة"}
                 </button>
@@ -334,14 +491,19 @@ export default function SuperAdminDashboard() {
     </AdminShell>
   );
 }
-function Field({
-  label,
-  value,
-  onChange,
-  type = "text",
-  required = false,
-  placeholder = "",
-}) {
+
+function StatCard({ icon, tone, label, value, detail }) {
+  return (
+    <article className={`super-stat-card tone-${tone}`}>
+      <span className="super-stat-icon">{icon}</span>
+      <span className="super-stat-label">{label}</span>
+      <strong>{value}</strong>
+      <small>{detail}</small>
+    </article>
+  );
+}
+
+function Field({ label, value, onChange, type = "text", required = false, placeholder = "" }) {
   return (
     <label className="field-label">
       {label}
@@ -349,10 +511,21 @@ function Field({
       <input
         type={type}
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
         required={required}
       />
     </label>
   );
+}
+
+function formatDate(value) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return new Intl.DateTimeFormat("ar-EG", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  }).format(date);
 }

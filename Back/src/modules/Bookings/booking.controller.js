@@ -1,4 +1,5 @@
 const service = require('./booking.service');
+const { emitBookingCreated } = require('../../socket');
 const { schema } = require('./booking.validation');
 const { id, status } = require('../../utils/validation');
 
@@ -15,6 +16,7 @@ const create = async (req, res) => {
   try {
     const data = schema.parse(req.body);
     const created = await service.create(req.user.clinicId, data);
+    emitBookingCreated(req.app.get('io'), created);
     res.status(201).json({ success: true, data: created });
   } catch (error) {
     const msg = error.issues ? error.issues.map((i) => i.message).join('، ') : error.message;

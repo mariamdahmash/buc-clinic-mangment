@@ -25,6 +25,9 @@ async function getSlots(slug, scheduleId) {
 async function createBooking(slug, data) {
   const clinic = await clinicService.getActiveBySlug(slug);
   const booking = await bookingService.create(clinic.id, { ...data, isActive: true });
-  return { reference: booking.id, date: booking.date, startTime: booking.startTime };
+  return {
+    booking,
+    confirmation: { reference: booking.id, date: booking.date, startTime: booking.startTime },
+  };
 }
 module.exports = { getClinicBySlug, getSlots, createBooking };

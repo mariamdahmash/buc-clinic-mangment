@@ -1,4 +1,5 @@
 const doctorService = require('./doctor.service');
+const { schema } = require('./doctor.validation');
 
 const getAll = async (req, res) => {
   try {
@@ -13,7 +14,7 @@ const getAll = async (req, res) => {
 const create = async (req, res) => {
   try {
     const clinicId = req.user.clinicId;
-    const body = { ...req.body };
+    const body = schema.parse(req.body);
     
     if (!body.image) body.image = '';
     if (!body.bio) body.bio = '';
@@ -29,7 +30,7 @@ const update = async (req, res) => {
   try {
     const clinicId = req.user.clinicId;
     const { id } = req.params;
-    const updated = await doctorService.update(clinicId, id, req.body);
+    const updated = await doctorService.update(clinicId, id, schema.parse(req.body));
     res.status(200).json({ success: true, data: updated });
   } catch (error) {
     res.status(error.status || 400).json({ success: false, message: error.message });

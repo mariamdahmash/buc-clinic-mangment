@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { HeartPulse, RefreshCw } from 'lucide-react';
 import { useParams } from 'react-router-dom';
 import { fetchClinicDataBySlug } from '../api/publicApi';
 import Header from '../components/common/Header';
@@ -7,7 +8,7 @@ import ServicesSection from '../components/landing/ServicesSection';
 import DoctorsSection from '../components/landing/DoctorsSection';
 import SpecialtiesSection from '../components/landing/SpecialtiesSection';
 import ContactForm from '../components/landing/ContactForm';
-import BookingSection from '../components/landing/BookingSection';
+import ClinicInfoStrip from '../components/landing/ClinicInfoStrip';
 import Footer from '../components/common/Footer';
 
 export default function ClinicLandingPage() {
@@ -15,35 +16,30 @@ export default function ClinicLandingPage() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-
   useEffect(() => {
+    let cancelled = false;
     setLoading(true);
     fetchClinicDataBySlug(slug)
-      .then((res) => {
-        setData(res);
-        setError('');
-      })
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false));
+      .then((result) => { if (!cancelled) { setData(result); setError(''); } })
+      .catch((requestError) => { if (!cancelled) setError(requestError.message); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
   }, [slug]);
 
-  if (loading) return <div className="flex h-screen items-center justify-center font-bold">جاري تحميل بيانات العيادة...</div>;
-  if (error) return <div className="flex h-screen items-center justify-center text-red-600 font-bold">{error}</div>;
+  if (loading) return <main className="landing-state" dir="rtl"><span><HeartPulse size={28} /></span><b>جاري تحميل بيانات العيادة...</b><i /></main>;
+  if (error || !data?.clinic) return <main className="landing-state landing-state--error" dir="rtl"><span><HeartPulse size={28} /></span><h1>تعذر تحميل صفحة العيادة</h1><p>{error || 'العيادة غير متاحة حاليًا.'}</p><button onClick={() => window.location.reload()}><RefreshCw size={17} /> إعادة المحاولة</button></main>;
 
-  const { clinic, specialties,services, doctors, schedules } = data;
-
-  return (
-    <div id="home" className="landing-page min-h-screen bg-white text-slate-800">
-      <Header clinic={clinic} />
-      <main>
-        <HeroSection clinic={clinic} />
-        <SpecialtiesSection specialties={specialties} />
-        <ServicesSection services={services} />
-        <DoctorsSection doctors={doctors} />
-        <BookingSection clinic={clinic} doctors={doctors} schedules={schedules || []} />
-        <ContactForm clinic={clinic} specialties={specialties} />
-      </main>
-      <Footer clinic={clinic} />
-    </div>
-  );
+  const { clinic, specialties = [], services = [], doctors = [], schedules = [] } = data;
+  return <div className="landing-page landing-page--reference">
+    <Header clinic={clinic} />
+    <main>
+      <HeroSection clinic={clinic} doctors={doctors} schedules={schedules} />
+      <ServicesSection services={services} />
+      <SpecialtiesSection specialties={specialties} />
+      <DoctorsSection doctors={doctors} />
+      <ClinicInfoStrip clinic={clinic} />
+      <ContactForm clinic={clinic} specialties={specialties} />
+    </main>
+    <Footer clinic={clinic} />
+  </div>;
 }

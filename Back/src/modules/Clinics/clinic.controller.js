@@ -1,14 +1,22 @@
 const service = require('./clinic.service');
-const { clinic } = require('./clinic.validation');
+const { clinic, clinicLogo, clinicLocation } = require('./clinic.validation');
 const { id, status } = require('../../utils/validation');
 const createClinic = async (req, res) => {
   res.status(201).json({ success: true, data: await service.createClinicWithAdmin(clinic.parse(req.body)) });
 };
 const getAllClinics = async (req, res) => res.json({ success: true, data: await service.getAllClinics() });
 const getMyClinic = async (req, res) => res.json({ success: true, data: await service.getMyClinic(req.user.clinicId) });
+const setMyLogo = async (req, res) => {
+  const { logo } = clinicLogo.parse(req.body);
+  res.json({ success: true, data: await service.setMyLogo(req.user.clinicId, logo) });
+};
+const setMyLocation = async (req, res) => {
+  const { googleMapsUrl } = clinicLocation.parse(req.body);
+  res.json({ success: true, data: await service.setMyLocation(req.user.clinicId, googleMapsUrl) });
+};
 const setStatus = async (req, res) => {
   const clinicId = id.parse(req.params.id);
   const { isActive } = status.parse(req.body);
   res.json({ success: true, data: await service.setStatus(clinicId, isActive) });
 };
-module.exports = { createClinic, getAllClinics, getMyClinic, setStatus };
+module.exports = { createClinic, getAllClinics, getMyClinic, setMyLogo, setMyLocation, setStatus };

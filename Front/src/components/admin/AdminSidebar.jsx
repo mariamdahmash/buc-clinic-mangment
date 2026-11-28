@@ -1,7 +1,7 @@
 import { NavLink } from "react-router-dom";
 import {
-  Activity,
   Building2,
+  Globe2,
   LogOut,
   LayoutDashboard,
   Stethoscope,
@@ -9,6 +9,7 @@ import {
   BriefcaseMedical,
   CalendarClock,
   CalendarCheck,
+  Settings,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 
@@ -29,11 +30,11 @@ export default function AdminSidebar({ counts }) {
     <aside className="admin-sidebar">
       <div className="admin-brand">
         <span className="admin-brand-mark">
-          <Activity size={22} />
+          <Globe2 size={22} />
         </span>
         <span>
           BUC <b>Clinic</b>
-          <small>Healthcare workspace</small>
+          <small>Clinic Management</small>
         </span>
       </div>
 
@@ -66,6 +67,15 @@ export default function AdminSidebar({ counts }) {
               )}
             </NavLink>
           ))}
+          <NavLink
+            to="/clinic-admin/settings"
+            className={({ isActive }) => `sidebar-link ${isActive ? "active" : ""}`}
+          >
+            <span style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
+              <Settings size={18} />
+              إعدادات العيادة
+            </span>
+          </NavLink>
         </nav>
       )}
 

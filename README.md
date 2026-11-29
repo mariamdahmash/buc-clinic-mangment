@@ -51,3 +51,4 @@ Each domain lives in `Back/src/modules`: Auth, Clinics, Specialties, Doctors, Se
 - Apply equivalent security headers/CSP on the frontend host; API Helmet headers do not secure a separately hosted static page. Set database access controls, backups, and booking data retention according to operational requirements.
 
 The implementation was checked locally; this is not a guarantee against all vulnerabilities or an external penetration test.
+"# buc-clinic-mangment-final" 

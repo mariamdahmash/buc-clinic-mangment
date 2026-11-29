@@ -7,6 +7,7 @@ const ref = (name) => ({
 const bookingSchema = new mongoose.Schema(
   {
     clinicId: ref("Clinic"),
+    bookingNumber: { type: Number, min: 1 },
     scheduleId: ref("Schedule"),
     doctorId: ref("Doctor"),
     patientName: String,
@@ -20,5 +21,9 @@ const bookingSchema = new mongoose.Schema(
 bookingSchema.index(
   { scheduleId: 1, startTime: 1 },
   { unique: true, partialFilterExpression: { isActive: true } },
+);
+bookingSchema.index(
+  { clinicId: 1, bookingNumber: 1 },
+  { unique: true, partialFilterExpression: { bookingNumber: { $type: "number" } } },
 );
 module.exports = mongoose.model("Booking", bookingSchema);

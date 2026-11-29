@@ -1,4 +1,5 @@
 const Booking = require('./booking.model');
+const Clinic = require('../Clinics/clinic.model');
 const { fail } = require('../../utils/errors');
 const { availableSchedule } = require('../Schedules/schedule.service');
 const { minutes, clock, future } = require('../../utils/time');
@@ -27,7 +28,13 @@ async function create(clinicId, data) {
   await validateData(clinicId, payload);
 
   try {
-    return await Booking.create({ ...payload, clinicId });
+    const clinic = await Clinic.findByIdAndUpdate(
+      clinicId,
+      { $inc: { bookingSequence: 1 } },
+      { returnDocument: 'after' },
+    ).select('+bookingSequence');
+    if (!clinic) fail('العيادة غير موجودة', 404);
+    return await Booking.create({ ...payload, clinicId, bookingNumber: clinic.bookingSequence });
   } catch (err) {
     if (err.code === 11000) {
       fail('هذا الموعد تم حجزه بالفعل، اختر وقتًا آخر', 409);
